@@ -3,13 +3,15 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Like Minds Reimagined — v3.41.3</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-check-compat.js"></script>
+<title>Like Minds Reimagined — v3.42.0</title>
+<!-- v3.42.0 (P1-13) — libraries are served from this site (public/vendor, copied unmodified from npm) and
+     checked against these SRI hashes; the Content-Security-Policy is set in firebase.json. -->
+<script src="vendor/jspdf-2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk"></script>
+<script src="vendor/chartjs-4.4.1/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG"></script>
+<script src="vendor/firebase-10.13.2/firebase-app-compat.js" integrity="sha384-+65NgAKqXr1Nb7sBmV6O09pL8ASqZsi29OE718meKinGAWaa70VE5V6LNjXVBjIA"></script>
+<script src="vendor/firebase-10.13.2/firebase-auth-compat.js" integrity="sha384-I1LYojsZ5RM1cOda44Z2h42Qa6YfsQ1XkXxREnhp4ueYBR/4d1pG1K+NZM537Vsj"></script>
+<script src="vendor/firebase-10.13.2/firebase-firestore-compat.js" integrity="sha384-YHSscHG455M7b+d6r5ibTMznxrZxV272bMjXT9ndTgmx05fLR7HsdmcVklhpBSyt"></script>
+<script src="vendor/firebase-10.13.2/firebase-app-check-compat.js" integrity="sha384-Tsd7RAB2e2isM7pHHNFd4hZbrHBtszy6x4HCQqkLDM7PTHvRAjrMZKBOP2ntQDqc"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;background:#f4f4f2;color:#1a1a18;min-height:100vh;display:flex;flex-direction:column}
@@ -94,6 +96,14 @@ tr:last-child td{border-bottom:none}
 .lock-icon:hover{opacity:1}
 .btn-lock{color:#c9a227;border-color:#e8d48a;background:#fffdf5;font-size:11px;padding:3px 8px}
 .btn-lock:hover{background:#fdf6e3}
+/* v3.42.0 — P1-14 masked KYC account numbers; P1-10 audit log */
+.kyc-secret{-webkit-text-security:disc;text-security:disc}
+.kyc-reveal{padding:0 6px;font-size:10px;margin-left:6px;vertical-align:1px}
+.audit-tbl td{vertical-align:top;font-size:12px}
+.audit-tbl td.audit-when{white-space:nowrap;color:#5f5e5a}
+.audit-det{font-size:11px;color:#5f5e5a;line-height:1.6;margin-top:4px;word-break:break-word}
+.audit-det .b{color:#a32d2d;text-decoration:line-through}
+.audit-det .a{color:#27500a}
 .kyc-notice{font-size:12px;color:#5f5e5a;line-height:1.7;background:#fdf6e3;border:0.5px solid #f0d98a;border-radius:8px;padding:10px 13px;margin-bottom:12px}
 .kyc-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:12px;margin-bottom:8px}
 .kyc-badge-ok{background:#eaf3de;color:#27500a}.kyc-badge-missing{background:#fcebeb;color:#791f1f}
@@ -323,6 +333,7 @@ tr:last-child td{border-bottom:none}
   <div class="hero-sub">— Let's Build Wealth Together —</div>
   <div class="hero-actions">
     <span class="hbtn" style="cursor:default" id="app-user-label">Logged in</span>
+    <button class="hbtn" id="backup-reminder-btn" style="display:none;background:#faeeda;color:#633806;border-color:#ef9f27" onclick="openDataStorage()" title="Open Settings → Data Storage">&#9888; Backup export overdue</button>
     <button class="hbtn" onclick="showChangePassword('voluntary')">Change password</button>
     <button class="hbtn danger" onclick="logout()">Log out</button>
   </div>
@@ -502,6 +513,9 @@ tr:last-child td{border-bottom:none}
       </button>
       <button class="tab-btn sub-btn" id="nav-ngx-market" onclick="switchSettingsTab('ngx-market',this)">
         <span class="tab-icon" style="font-size:12px">&#128185;</span><span class="tab-label">NGX Market</span>
+      </button>
+      <button class="tab-btn sub-btn" id="nav-audit-log" onclick="switchSettingsTab('audit-log',this)" style="display:none">
+        <span class="tab-icon" style="font-size:12px">&#128220;</span><span class="tab-label">Audit Log</span>
       </button>
       <button class="tab-btn sub-btn" id="nav-users-roles-group" onclick="toggleUsersRolesSubmenu(this)">
         <span class="tab-icon" style="font-size:12px">&#128101;</span><span class="tab-label">Users &amp; Roles</span>
@@ -766,7 +780,29 @@ tr:last-child td{border-bottom:none}
   </div>
 
   <!-- Sub-panel: Data Storage -->
+  <div id="settings-audit-log" class="settings-sub" style="display:none">
+    <div class="card">
+      <div class="card-title" data-tip="Who changed what, and when. Written automatically by the app on every cloud save; nobody can edit or delete entries, and only Admins can read them.">Audit log<span class="tip-i">&#9432;</span></div>
+      <div style="font-size:13px;color:#5f5e5a;line-height:1.6;margin-bottom:12px">Every change saved to the cloud is recorded here — who made it, when, and what changed (old value &rarr; new value). Entries cannot be edited or deleted by anyone and only Admins can read them. KYC changes are logged without their contents. Automatic journal re-postings are summarised in one line per save.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+        <input id="audit-search" type="text" placeholder="Search record, type or user…" oninput="renderAuditTable()" style="flex:1;min-width:200px"/>
+        <select id="audit-kind" onchange="renderAuditTable()" style="width:auto">
+          <option value="">All kinds</option><option value="record">Records</option><option value="settings">Settings</option>
+          <option value="user">Users &amp; roles</option><option value="kyc">KYC</option><option value="backup">Backups &amp; imports</option><option value="sync">Sync</option>
+        </select>
+        <button onclick="loadAuditLog(true)">&#8635; Refresh</button>
+        <button onclick="downloadAuditCSV()">&#8595; CSV</button>
+      </div>
+      <div id="audit-table-wrap"></div>
+      <div style="margin-top:10px;display:flex;gap:10px;align-items:center"><button id="audit-more-btn" onclick="loadAuditLog(false)" style="display:none">Load older entries</button><span class="hint" id="audit-status" style="margin:0"></span></div>
+    </div>
+  </div>
+
   <div id="settings-data-storage" class="settings-sub" style="display:none">
+    <div class="card" id="backup-status-card">
+      <div class="card-title" data-tip="Two layers: an automatic daily snapshot kept inside the fund's Firebase project, and the Export backup file you store somewhere else (the off-site copy).">Backups<span class="tip-i">&#9432;</span></div>
+      <div id="backup-status-body" style="font-size:13px;color:#5f5e5a;line-height:1.7"></div>
+    </div>
     <div class="card">
       <div class="card-title">Data storage</div>
       <div style="font-size:13px;color:#5f5e5a;line-height:1.6;margin-bottom:14px">Fund data is stored in the cloud and cached in this browser until you log out (logging out erases this device's copy). Export a backup regularly and import it to restore on any device or browser. <strong>Backups no longer include KYC</strong> (next-of-kin and bank details) — those stay only in the protected cloud KYC store.</div>
@@ -801,17 +837,23 @@ tr:last-child td{border-bottom:none}
       <div id="lmr-fund-id-display" style="margin-top:8px;font-size:11px;color:#888780;font-family:monospace"></div>
       <div id="lmr-sync-status" style="margin-top:8px"></div>
       <div id="lmr-last-sync-display" style="margin-top:4px;font-size:11px;color:#888780;font-weight:600"></div>
+      <div id="lmr-doc-size-display" style="margin-top:4px;font-size:11px;color:#888780"></div>
+    </div>
+    <div class="card" id="snapshot-card">
+      <div class="card-title" data-tip="Taken automatically once a day, at the first login or save of the day, from the cloud copy of the fund. KYC is never included.">Automatic daily snapshots<span class="tip-i">&#9432;</span></div>
+      <div style="font-size:13px;color:#5f5e5a;line-height:1.6;margin-bottom:10px">A copy of the whole fund (KYC excluded) is kept in the cloud once a day: the last 30 days, plus the first snapshot of each of the last 12 months. Download one to inspect it or restore it with <em>Import backup</em> above. Snapshots live in the same Firebase project as the fund, so keep exporting a backup file to a separate, private place as well.</div>
+      <div id="snapshot-list"></div>
     </div>
 
     <div class="card" id="lmr-sync-actions-card" style="display:none">
       <div class="card-title">Manual sync</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn-primary" onclick="syncNow()">&#8635; Sync now</button>
-        <button onclick="pushToCloud()">&#8593; Push local &rarr; cloud (overwrite cloud)</button>
+        <button onclick="forcePushToCloud()">&#8593; Push local &rarr; cloud (overwrite cloud)</button>
         <button onclick="pullFromCloud()">&#8595; Pull cloud &rarr; local (overwrite local)</button>
         <button class="btn-danger" onclick="disconnectFund()">&#128268; Disconnect this device</button>
       </div>
-      <div class="hint" style="margin-top:8px">Sync now pushes if this device has unsynced local edits, otherwise pulls the latest cloud copy. Push/Pull force a direction — use them if something looks out of sync. A pull also refreshes user accounts and roles from the cloud, and will log you out if your account was changed or removed elsewhere.</div>
+      <div class="hint" style="margin-top:8px">Automatic saves never overwrite changes another user saved in the meantime — you are asked what to do instead (v3.42.0). Sync now pushes if this device has unsynced local edits, otherwise pulls the latest cloud copy. Push/Pull force a direction — use them if something looks out of sync. A pull also refreshes user accounts and roles from the cloud, and will log you out if your account was changed or removed elsewhere.</div>
     </div>
   </div>
 
@@ -1833,14 +1875,14 @@ tr:last-child td{border-bottom:none}
       <div class="kyc-notice">The Member's bank details below shall be used exclusively for the purpose of remitting profits, withdrawals, and any other entitlements accruing to the Member. The Group shall treat this information as strictly confidential.</div>
       <div class="field-row three">
         <div><label>Account Name</label><input id="kyc-bank1-name" type="text" placeholder="Account holder name"/></div>
-        <div><label>Account Number</label><input id="kyc-bank1-number" type="text" placeholder="0000000000" maxlength="20"/></div>
+        <div><label>Account Number<button type="button" class="kyc-reveal" onclick="toggleKycReveal('kyc-bank1-number',this)">Show</button></label><input id="kyc-bank1-number" class="kyc-secret" type="text" placeholder="0000000000" maxlength="20" autocomplete="off"/></div>
         <div><label>Bank Name</label><input id="kyc-bank1-bank" type="text" placeholder="Bank name"/></div>
       </div>
 
       <div style="font-size:11px;font-weight:600;color:#888780;text-transform:uppercase;letter-spacing:.05em;padding-bottom:6px;border-bottom:1px solid #d3d1c7;margin:14px 0 10px">&#127981; Alternative account <span style="font-weight:400;text-transform:none;letter-spacing:0">(optional)</span></div>
       <div class="field-row three">
         <div><label>Account Name</label><input id="kyc-bank2-name" type="text" placeholder="Account holder name"/></div>
-        <div><label>Account Number</label><input id="kyc-bank2-number" type="text" placeholder="0000000000" maxlength="20"/></div>
+        <div><label>Account Number<button type="button" class="kyc-reveal" onclick="toggleKycReveal('kyc-bank2-number',this)">Show</button></label><input id="kyc-bank2-number" class="kyc-secret" type="text" placeholder="0000000000" maxlength="20" autocomplete="off"/></div>
         <div><label>Bank Name</label><input id="kyc-bank2-bank" type="text" placeholder="Bank name"/></div>
       </div>
 
@@ -2039,7 +2081,8 @@ function gatherSyncPayload(){
     settings:{fundName:document.getElementById('fund-name').value,currency:getCurrency(),
       nav:document.getElementById('init-nav').value,startDate:document.getElementById('fund-start').value},
     projectionAssumptions:projectionAssumptions||null,customRoles,memberPortal:memberPortalSettings||null,memberRoleRemoved,
-    updatedAt:Date.now()
+    updatedAt:Date.now(),
+    updatedBy:currentUser?{uid:currentUser.uid,name:currentUser.username||''}:null // v3.42.0 — shown when another device hits a conflict
   };
 }
 /* Writes a pulled cloud document straight to localStorage (fund data only —
@@ -2064,6 +2107,7 @@ function writeCloudDataToLocalStorage(d){
     _v27:true,settings:d.settings||{}
   };
   localStorage.setItem(LS_KEY,JSON.stringify(fundData));
+  try{ localStorage.setItem('lmr_last_export',JSON.stringify(d.lastExport||null)); }catch(e){} // v3.42.0
   // customRoles still arrive on the main doc; user profiles are merged in separately by
   // pullAllUserProfiles() (called right after this, wherever this function is used) —
   // read whatever's currently cached locally so we don't wipe profiles pulled a moment ago.
@@ -2297,13 +2341,14 @@ async function saveKYCRecordCloud(name,rec){
     await ensureSignedIn();
     await ref.set({byMember:{[name]:rec},updatedAt:Date.now(),updatedBy:currentUser?currentUser.uid:null},{merge:true});
     setStatus('KYC saved to the cloud — '+new Date().toLocaleTimeString());
+    auditLog([{kind:'kyc',type:'KYC',action:'saved',label:auditMemberLabel(name)}]); // v3.42.0 — contents are never logged
     publishMemberKycSelf({afterSave:true}); // v3.40.0 (v3.41.1: reports failures)
     return true;
   }catch(e){ alert('The KYC record could not be saved to the cloud: '+e.message); return false; }
 }
 async function deleteKYCRecordCloud(name){
   const ref=fundKycDoc(); if(!ref||!canUseKYC()) return;
-  try{ await ensureSignedIn(); await ref.update(new firebase.firestore.FieldPath('byMember',name),firebase.firestore.FieldValue.delete()); publishMemberKycSelf(); }
+  try{ await ensureSignedIn(); await ref.update(new firebase.firestore.FieldPath('byMember',name),firebase.firestore.FieldValue.delete()); publishMemberKycSelf(); auditLog([{kind:'kyc',type:'KYC',action:'deleted',label:auditMemberLabel(name)}]); }
   catch(e){ console.warn('KYC delete failed:',e.message); }
 }
 async function restoreKYCFromBackup(backupKyc){
@@ -2315,6 +2360,7 @@ async function restoreKYCFromBackup(backupKyc){
     const merged={...backupKyc,...existing}; // cloud copy wins
     await ref.set({byMember:merged,updatedAt:Date.now(),updatedBy:currentUser?currentUser.uid:null},{merge:true});
     kycData=merged;kycLoaded=true;refreshKYCViews();
+    auditLog([{kind:'kyc',type:'KYC',action:'restored from backup',label:(Object.keys(merged).length-Object.keys(existing).length)+' record(s) added'}]); // v3.42.0
     alert('KYC restore finished — '+(Object.keys(merged).length-Object.keys(existing).length)+' record(s) added.');
   }catch(e){ alert('KYC restore failed: '+e.message); }
 }
@@ -2375,7 +2421,7 @@ function buildPortalFundView(){
   const idOf={};let n=0;
   membersRegistry.forEach(m=>{idOf[m.name]=m.memberId||('Member '+(++n));});
   const pid=nm=>nm==null?null:(idOf[nm]||'(member)');
-  const DROP=new Set(['note','notes','email','by','memo','locked']);
+  const DROP=new Set(['note','notes','email','by','memo','locked','createdAt','createdBy','createdByName','updatedAt','updatedBy','updatedByName']); // v3.42.0: + audit stamps
   const clean=(arr,fix)=>(arr||[]).map(r=>{const o={};Object.keys(r).forEach(k=>{if(!DROP.has(k)&&r[k]!==undefined)o[k]=r[k];});if(fix)fix(o);return o;});
   return {v:1,
     deposits:clean(deposits,o=>{o.member=pid(o.member);}),
@@ -2464,29 +2510,455 @@ function readSessionStatement(){
   try{ const raw=sessionStorage.getItem('lmr_statement'); return raw?JSON.parse(raw):null; }catch(e){ return null; }
 }
 
-async function pushToCloud(){
+/* v3.42.0 — P1-12: pushes are serialised (one at a time) and each runs in a Firestore transaction that
+   (1) refuses to overwrite a cloud copy changed elsewhere since this device last synced (cloud updatedAt must
+   equal lmr_local_version) unless forced, (2) writes the audit entries for what this save changes (P1-10)
+   and stamps the changed records, all in one atomic commit. */
+let pushInFlight=null, pushQueued=false;
+async function pushToCloud(opts){
+  opts=opts||{};
   if(!fundId){ renderSyncStatus('No fund connected yet — see Fund ID below.', true); return; }
   if(portalStatement) return; // v3.36.0 — Member portal is read-only
   // v3.36.0 — never push when this device holds no fund data at all (e.g. right after a logout wipe):
   // that would overwrite the shared fund with an empty document.
   if(!localStorage.getItem(LS_KEY)){ localStorage.removeItem('lmr_pending_sync'); return; }
+  if(pushInFlight){ pushQueued=true; localStorage.setItem('lmr_pending_sync','true'); return pushInFlight; }
+  let result=null;
+  pushInFlight=pushToCloudOnce(opts);
+  try{ result=await pushInFlight; }
+  finally{ pushInFlight=null; }
+  if(result&&result.conflict){ await handlePushConflict(result.conflict); return; }
+  if(pushQueued){ pushQueued=false; return pushToCloud(); }
+}
+async function pushToCloudOnce(opts){
   try{
     await ensureSignedIn();
     const payload=gatherSyncPayload();
-    await fundDataDoc().set(payload,{merge:true}); // merge: never clobbers founderUid
-    await pushAllUserProfiles();
+    const base=localStorage.getItem('lmr_local_version');
+    const ref=fundDataDoc(), auditCol=fundAuditCollection();
+    let stamped=false, conflict=null;
+    await fbDb.runTransaction(async tx=>{
+      conflict=null;
+      const snap=await tx.get(ref);
+      const cloud=snap.exists?snap.data():null;
+      if(cloud&&!opts.force&&String(cloud.updatedAt||'')!==String(base||'')){ conflict=cloud; return; }
+      const diff=computeFundDiff(cloud,payload);
+      stampRecordChanges(diff.recordChanges);
+      stamped=diff.recordChanges.length>0;
+      let entries=diff.entries;
+      if(opts.force&&cloud) entries=[{kind:'sync',type:'Sync',action:opts.conflictOverwrite?'overwrote other changes':'forced push',
+        label:opts.conflictOverwrite?'Kept this device\'s copy and overwrote changes saved elsewhere':'Push local → cloud (overwrite cloud) used'}].concat(entries);
+      tx.set(ref,payload,{merge:true}); // merge: never clobbers founderUid / lastExport
+      if(entries.length) tx.set(auditCol.doc(),auditDoc(capAuditEntries(entries))); // one audit doc per save
+    });
+    if(conflict){ localStorage.setItem('lmr_pending_sync','true'); return {conflict}; }
     localStorage.setItem('lmr_local_version', String(payload.updatedAt));
+    storeSyncBase(payload);
+    if(stamped) save({noPush:true,quiet:true}); // keep this device's copy identical to the cloud's (record stamps)
+    await pushAllUserProfiles();
     localStorage.removeItem('lmr_pending_sync');
+    lastFundDocBytes=jsonBytes(payload); checkFundDocSize();
     renderSyncStatus('&#10003; Synced to cloud — '+new Date().toLocaleTimeString());
     recordSyncTime();
     publishMemberStatements(); // v3.36.0 — keep each Member's statements/{uid} doc current
+    maybeDailySnapshot(); // v3.42.0
+    return {ok:true};
   }catch(e){
     localStorage.setItem('lmr_pending_sync','true');
     if(pendingLegacyKyc&&!(currentUser&&currentUser.role==='Admin')){
       renderSyncStatus('Saved on this device. Cloud sync resumes once an Admin logs in once to finish the v3.36.0 security update.', true);
     } else renderSyncStatus('&#10007; Sync failed, will retry — '+esc(e.message), true);
     console.warn('LMR cloud push failed:', e.message);
+    return {error:e};
   }
+}
+function forcePushToCloud(){
+  if(!confirm('Push this device\'s copy to the cloud, overwriting the cloud copy?\n\nAny changes other users saved since this device last synced will be lost. Use this only if the cloud copy is known to be wrong. The overwrite is recorded in the audit log.')) return;
+  pushToCloud({force:true});
+}
+
+/* ══════════════════════════════════════════
+   SYNC SAFETY, AUDIT TRAIL & BACKUPS (v3.42.0 — status report §12 P1-8, P1-10, P1-11 interim, P1-12)
+   - Conflict guard: see pushToCloud(). lmr_sync_base (localStorage) keeps the fund data as of the last
+     sync so a conflict can show "their changes" and "this device's changes" separately.
+   - Audit trail: computeFundDiff() compares the cloud copy with what is being pushed, record by record
+     (keyed by id; customAccounts by code). Each save (or event) writes ONE doc to funds/{fundId}/audit
+     {v,by,byName,role,env,atMs,at,kinds,entries:[{kind,coll,type,action,recId,label,before,after}]} —
+     one doc rather than one per change keeps every save within Firestore's limit of 20 rule look-ups
+     per transaction. before/after are JSON strings of the changed fields only. Automatic journal entries are summarised;
+     stockHoldings, ngxWatchlist and allocationHistory (derived or already a log) are not itemised.
+     Records get createdAt/createdBy/createdByName or updatedAt/updatedBy/updatedByName stamps.
+     Rules: staff may only ADD entries, as themselves, timestamped by the server; nobody edits or deletes;
+     Admins read.
+   - Backups: one snapshot per day of the cloud fund doc → funds/{fundId}/backups/{YYYY-MM-DD} plus a small
+     backupIndex/{day} entry (listing without downloading every snapshot). Pruned at an Admin's first
+     login/save of the day. lastExport {at,by,byName,what} on the fund doc drives the export reminder.
+══════════════════════════════════════════ */
+const FUND_DOC_WARN_BYTES=700*1024, FUND_DOC_LIMIT_BYTES=1024*1024;
+const BACKUP_REMIND_DAYS=14, SNAPSHOT_KEEP_DAILY=30, SNAPSHOT_KEEP_MONTHLY=12, AUDIT_MAX_PER_SAVE=150;
+const AUDIT_STAMP_KEYS=['createdAt','createdBy','createdByName','updatedAt','updatedBy','updatedByName'];
+const SYNC_BASE_KEY='lmr_sync_base';
+let lastFundDocBytes=null, docSizeWarned=false, conflictOpen=false;
+function fundAuditCollection(){ if(!fbDb||!fundId) return null; return fbDb.collection('funds').doc(fundId).collection('audit'); }
+function fundBackupDoc(day){ return fundSubDoc('backups',day); }
+function fundBackupIndexCol(){ if(!fbDb||!fundId) return null; return fbDb.collection('funds').doc(fundId).collection('backupIndex'); }
+function jsonBytes(o){ try{ return new TextEncoder().encode(JSON.stringify(o)).length; }catch(e){ return 0; } }
+function fmtKB(b){ return (b/1024).toLocaleString(undefined,{maximumFractionDigits:0})+' KB'; }
+function storeSyncBase(d){
+  try{ const c={}; Object.keys(d||{}).forEach(k=>{ if(k in AUDIT_ARRAYS||k in AUDIT_OBJECTS) c[k]=d[k]; }); localStorage.setItem(SYNC_BASE_KEY,JSON.stringify(c)); }
+  catch(e){ try{ localStorage.removeItem(SYNC_BASE_KEY); }catch(_){} }
+}
+function readSyncBase(){ try{ const r=localStorage.getItem(SYNC_BASE_KEY); return r?JSON.parse(r):null; }catch(e){ return null; } }
+
+/* ── diff ── */
+const auditMoney=v=>(v==null||v==='')?'':fmt(v);
+const AUDIT_ARRAYS={
+  deposits:{t:'Subscription',lbl:r=>[r.date,r.member,auditMoney(r.amount)]},
+  withdrawals:{t:'Withdrawal',lbl:r=>[r.date,r.member,auditMoney(r.amount)]},
+  transfers:{t:'Unit transfer',lbl:r=>[r.date,(r.fromMember||'?')+' → '+(r.toMember||'?'),r.units!=null?Number(r.units).toFixed(4)+' units':'']},
+  membersRegistry:{t:'Member',lbl:r=>[r.memberId,r.name]},
+  portfolioItems:{t:'Investment register',lbl:r=>[r.assetId,r.description]},
+  purchases:{t:'MF subscription',lbl:r=>[r.date,r.assetId,auditMoney(r.amount)]},
+  sales:{t:'MF redemption',lbl:r=>[r.date,r.assetId,auditMoney(r.proceeds)]},
+  incomeRecords:{t:'Income',lbl:r=>[r.date,r.assetId,auditMoney(r.amount)]},
+  navValuations:{t:'Valuation',lbl:r=>[r.date,r.nav!=null?'NAV '+r.nav:'']},
+  stockTxns:{t:'Stock transaction',lbl:r=>[r.date,r.type,r.stock,auditMoney(r.totalAmt)]},
+  stockDividends:{t:'Stock dividend',lbl:r=>[r.payDate||r.qualDate,r.stock,auditMoney(r.received!=null?r.received:r.gross)]},
+  corporateActions:{t:'Corporate action',lbl:r=>[r.date,r.type,r.ticker||r.stock||r.assetId]},
+  allocationTargets:{t:'Allocation target',lbl:r=>[r.assetType,r.targetPct!=null?r.targetPct+'%':'']},
+  brokerRegistry:{t:'Broker',lbl:r=>[r.code,r.name]},
+  assetTypeRegistry:{t:'Asset type',lbl:r=>[r.code,r.name]},
+  customAccounts:{t:'Account',key:'code',lbl:r=>[r.code,r.name]},
+  customRoles:{t:'Role',lbl:r=>[r.name],noStamp:()=>true},
+  profitRounds:{t:'Profit round (legacy)',lbl:r=>[r.date,r.label]},
+  journalEntries:{t:'Journal entry',lbl:r=>[r.date,r.description],auto:r=>r.auto===true,noStamp:r=>r.auto===true}
+};
+const AUDIT_OBJECTS={settings:'Fund identity',coaOverrides:'Chart of accounts (built-in accounts)',projectionAssumptions:'Projection assumptions',
+  memberPortal:'Member portal access',fundLaunchNav:'Launch NAV',memberRoleRemoved:'Built-in Member role removed'};
+function auditClean(r){ const o={}; Object.keys(r||{}).forEach(k=>{ if(!AUDIT_STAMP_KEYS.includes(k)) o[k]=r[k]; }); return o; }
+function auditVal(v){
+  if(v===undefined) return null;
+  let s; try{ s=JSON.stringify(v); }catch(e){ return String(v); }
+  if(s&&s.length>300) return Array.isArray(v)?('['+v.length+' item'+(v.length===1?'':'s')+']'):(s.slice(0,297)+'…');
+  return v;
+}
+function auditVals(o){ const r={}; Object.keys(o||{}).forEach(k=>{ r[k]=auditVal(o[k]); }); return r; }
+function diffRecord(a,b){
+  const ca=auditClean(a), cb=auditClean(b); const before={}, after={}; let n=0;
+  new Set([...Object.keys(ca),...Object.keys(cb)]).forEach(k=>{
+    if(JSON.stringify(ca[k])!==JSON.stringify(cb[k])){ before[k]=auditVal(ca[k]); after[k]=auditVal(cb[k]); n++; }
+  });
+  return n?{before,after}:null;
+}
+function auditLabel(cfg,r){ try{ return cfg.lbl(r||{}).filter(x=>x!==undefined&&x!==null&&x!=='').join(' · '); }catch(e){ return ''; } }
+function computeFundDiff(oldD,newD){
+  oldD=oldD||{}; newD=newD||{};
+  const entries=[], recordChanges=[];
+  Object.keys(AUDIT_ARRAYS).forEach(coll=>{
+    const cfg=AUDIT_ARRAYS[coll], key=cfg.key||'id', isAuto=r=>!!(cfg.auto&&cfg.auto(r));
+    const om=new Map(), nm=new Map();
+    (Array.isArray(oldD[coll])?oldD[coll]:[]).forEach(r=>{ if(r&&r[key]!=null) om.set(String(r[key]),r); });
+    (Array.isArray(newD[coll])?newD[coll]:[]).forEach(r=>{ if(r&&r[key]!=null) nm.set(String(r[key]),r); });
+    let aA=0,aC=0,aD=0;
+    nm.forEach((r,k)=>{
+      const o=om.get(k);
+      if(!o){
+        recordChanges.push({coll,action:'added',rec:r});
+        if(isAuto(r)){ aA++; return; }
+        entries.push({kind:coll==='customRoles'?'user':'record',coll,type:cfg.t,action:'added',recId:k,label:auditLabel(cfg,r),before:null,after:auditVals(auditClean(r))});
+      } else {
+        const d=diffRecord(o,r); if(!d) return;
+        recordChanges.push({coll,action:'changed',rec:r});
+        if(isAuto(r)&&isAuto(o)){ aC++; return; }
+        entries.push({kind:coll==='customRoles'?'user':'record',coll,type:cfg.t,action:'changed',recId:k,label:auditLabel(cfg,r),before:d.before,after:d.after});
+      }
+    });
+    om.forEach((o,k)=>{
+      if(nm.has(k)) return;
+      if(isAuto(o)){ aD++; return; }
+      entries.push({kind:coll==='customRoles'?'user':'record',coll,type:cfg.t,action:'deleted',recId:k,label:auditLabel(cfg,o),before:auditVals(auditClean(o)),after:null});
+    });
+    if(aA||aC||aD) entries.push({kind:'record',coll,type:'Automatic journal entries',action:'re-posted',recId:null,
+      label:[aA?aA+' added':'',aC?aC+' changed':'',aD?aD+' removed':''].filter(Boolean).join(', '),before:null,after:null});
+  });
+  Object.keys(AUDIT_OBJECTS).forEach(k=>{
+    const a=oldD[k]===undefined?null:oldD[k], b=newD[k]===undefined?null:newD[k];
+    if(JSON.stringify(a)===JSON.stringify(b)) return;
+    let before, after;
+    if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){ const d=diffRecord(a,b); if(!d) return; before=d.before; after=d.after; }
+    else { before=auditVal(a); after=auditVal(b); }
+    entries.push({kind:k==='memberPortal'||k==='memberRoleRemoved'?'user':'settings',coll:k,type:AUDIT_OBJECTS[k],action:'changed',recId:null,label:'',before,after});
+  });
+  return {entries,recordChanges};
+}
+function stampRecordChanges(changes){
+  const now=new Date().toISOString(), uid=currentUser?currentUser.uid:null, name=currentUser?(currentUser.username||''):'';
+  changes.forEach(({coll,action,rec})=>{
+    const cfg=AUDIT_ARRAYS[coll];
+    if(!rec||typeof rec!=='object'||(cfg.noStamp&&cfg.noStamp(rec))) return;
+    if(action==='added'){ if(!rec.createdAt){ rec.createdAt=now; rec.createdBy=uid; rec.createdByName=name; } }
+    else { rec.updatedAt=now; rec.updatedBy=uid; rec.updatedByName=name; }
+  });
+}
+function capAuditEntries(entries){
+  if(entries.length<=AUDIT_MAX_PER_SAVE) return entries;
+  const kept=entries.slice(0,AUDIT_MAX_PER_SAVE-1), rest=entries.slice(AUDIT_MAX_PER_SAVE-1), byType={};
+  rest.forEach(e=>{ byType[e.type]=(byType[e.type]||0)+1; });
+  return kept.concat([{kind:'record',coll:null,type:'More changes in the same save',action:'summarised',recId:null,
+    label:Object.keys(byType).map(t=>byType[t]+' × '+t).join(', '),before:null,after:null}]);
+}
+function auditEntry(e){
+  return {kind:e.kind||'record',coll:e.coll||null,type:String(e.type||''),action:String(e.action||''),
+    recId:e.recId!=null?String(e.recId):null,label:String(e.label||'').slice(0,300),
+    before:e.before==null?null:JSON.stringify(e.before).slice(0,4000),after:e.after==null?null:JSON.stringify(e.after).slice(0,4000)};
+}
+function auditDoc(entries){
+  const list=entries.map(auditEntry);
+  return {v:2,kinds:[...new Set(list.map(e=>e.kind))],entries:list,
+    by:currentUser?currentUser.uid:null,byName:currentUser?(currentUser.username||''):'',role:currentUser?(currentUser.role||''):'',
+    env:LMR_ENV,atMs:Date.now(),at:firebase.firestore.FieldValue.serverTimestamp()};
+}
+/* For events outside a fund-data save (users, KYC, backups). Best-effort: never blocks or throws. */
+async function auditLog(entries){
+  try{
+    const col=fundAuditCollection();
+    if(!col||!currentUser||portalStatement||!entries||!entries.length) return;
+    await ensureSignedIn();
+    await col.doc().set(auditDoc(entries));
+  }catch(e){ console.warn('Audit log write failed:',e.message); }
+}
+function auditMemberLabel(name){ const m=membersRegistry.find(x=>x.name===name); return (m&&m.memberId?m.memberId+' — ':'')+name; }
+function auditSummaryLine(e){ return e.type+' '+e.action+(e.label?' — '+e.label:''); }
+
+/* ── conflict handling (P1-12) ── */
+async function handlePushConflict(cloud){
+  if(conflictOpen) return; conflictOpen=true;
+  try{
+    const local=gatherSyncPayload(), base=readSyncBase();
+    const mine=computeFundDiff(base||cloud,local).entries, theirs=base?computeFundDiff(base,cloud).entries:[];
+    const who=cloud.updatedBy&&cloud.updatedBy.name?cloud.updatedBy.name:'another user';
+    const when=cloud.updatedAt?new Date(cloud.updatedAt).toLocaleString():'recently';
+    const list=arr=>arr.length?arr.slice(0,6).map(e=>'  • '+auditSummaryLine(e)).join('\n')+(arr.length>6?'\n  • …and '+(arr.length-6)+' more':''):'  • (none)';
+    const msg='⚠ The fund was changed by '+who+' ('+when+') after this device last synced, so this device\'s changes were NOT saved to the cloud.\n\n'+
+      (base?'Their changes:\n'+list(theirs)+'\n\n':'')+
+      'Changes on this device not yet in the cloud'+(base?'':' (compared with the cloud copy)')+':\n'+list(mine)+'\n\n'+
+      'OK — load the cloud version (recommended). This device\'s copy is first saved to a file so you can re-enter your changes.\n'+
+      'Cancel — keep this device\'s version instead (you will be asked to confirm).';
+    if(confirm(msg)){
+      if(mine.length) downloadFundCopy(local,'CONFLICT_COPY');
+      await auditLog([{kind:'sync',type:'Sync conflict',action:'loaded cloud version',label:'Changes by '+who+' kept; '+mine.length+' unsynced change(s) on this device set aside'+(mine.length?' (saved to a file)':'')}]);
+      localStorage.removeItem('lmr_pending_sync');
+      await pullFromCloud();
+      setStatus('Loaded the latest cloud version'+(mine.length?' — this device\'s changes were saved to a CONFLICT_COPY file':''));
+    } else if(confirm('Overwrite the cloud with this device\'s version?\n\n'+(base?'The '+theirs.length+' change(s) made by '+who+' will be LOST.':'Any changes saved elsewhere since this device last synced will be LOST.')+'\n\nOK — overwrite.   Cancel — do nothing for now (this device stays unsynced; use Settings → Data Storage → Sync now later).')){
+      conflictOpen=false;
+      await pushToCloud({force:true,conflictOverwrite:true});
+    } else {
+      renderSyncStatus('Not synced — the cloud copy was changed elsewhere. Use Sync now to resolve.',true);
+      setStatus('Not synced — another user saved changes first (Settings → Data Storage)');
+    }
+  } finally { conflictOpen=false; }
+}
+function downloadFundCopy(data,prefix){
+  const out={...data,exportedAt:new Date().toISOString(),lmrEnv:LMR_ENV}; delete out.updatedBy;
+  const blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  const fn=(document.getElementById('fund-name').value||'investment_club').replace(/[^a-z0-9]/gi,'_').toLowerCase();
+  a.download=(LMR_ENV==='prod'?'':'STAGING_')+prefix+'_'+fn+'_'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';
+  a.click(); return a.download;
+}
+
+/* ── fund document size (P1-11 interim) ── */
+function currentFundDocBytes(){ if(lastFundDocBytes==null&&!portalStatement){ try{ lastFundDocBytes=jsonBytes(gatherSyncPayload()); }catch(e){} } return lastFundDocBytes; }
+function renderFundDocSize(){
+  const el=document.getElementById('lmr-doc-size-display'); if(!el) return;
+  const b=currentFundDocBytes(); if(!b){ el.textContent=''; return; }
+  const pct=b/FUND_DOC_LIMIT_BYTES*100;
+  el.innerHTML='Fund document size: <strong>'+fmtKB(b)+'</strong> of 1,024 KB ('+pct.toFixed(1)+'%)'+
+    (b>FUND_DOC_WARN_BYTES?' <span style="color:#a32d2d;font-weight:600">— approaching Firestore\'s 1 MiB limit: plan the collection split (status report P1-11).</span>':'');
+}
+function checkFundDocSize(){
+  renderFundDocSize();
+  const b=currentFundDocBytes();
+  if(!b||b<=FUND_DOC_WARN_BYTES||docSizeWarned||!currentUser||currentUser.role!=='Admin') return;
+  docSizeWarned=true;
+  alert('The fund document is '+fmtKB(b)+' — about '+Math.round(b/FUND_DOC_LIMIT_BYTES*100)+'% of Firestore\'s 1 MiB limit for one document.\n\nSaving will fail once it is reached. Plan the move to separate collections (status report P1-11) soon.');
+}
+
+/* ── backups (P1-8) ── */
+function readLastExport(){ try{ return JSON.parse(localStorage.getItem('lmr_last_export')||'null'); }catch(e){ return null; } }
+async function recordBackupExport(what){
+  const info={at:Date.now(),by:currentUser?currentUser.uid:null,byName:currentUser?(currentUser.username||''):'',what:String(what||'').slice(0,200)};
+  try{ localStorage.setItem('lmr_last_export',JSON.stringify(info)); }catch(e){}
+  renderBackupStatus();
+  try{ if(fundDataDoc()&&navigator.onLine){ await ensureSignedIn(); await fundDataDoc().update({lastExport:info}); } }catch(e){ console.warn('Could not record the export on the fund:',e.message); }
+  auditLog([{kind:'backup',type:'Backup',action:'exported',label:info.what}]);
+}
+function canSeeBackups(){ return !!currentUser&&!portalStatement&&hasPermission('settings.dataStorage'); }
+function renderBackupStatus(){
+  const le=readLastExport(), days=le&&le.at?Math.floor((Date.now()-le.at)/86400000):null;
+  const overdue=days==null||days>=BACKUP_REMIND_DAYS;
+  const btn=document.getElementById('backup-reminder-btn');
+  if(btn){ btn.style.display=(canSeeBackups()&&overdue)?'':'none'; btn.innerHTML='&#9888; '+(days==null?'No backup export on record':'Backup export '+days+' days old'); }
+  const body=document.getElementById('backup-status-body'); if(!body) return;
+  const snapDay=localStorage.getItem('lmr_snapshot_day');
+  body.innerHTML=
+    '<div><strong>Last exported backup file:</strong> '+(le&&le.at?esc(new Date(le.at).toLocaleString())+' by '+esc(le.byName||'?')+' ('+days+' day'+(days===1?'':'s')+' ago)':'none recorded yet')+
+    (overdue?' <span class="tag-amber" style="margin-left:6px">export due — every '+BACKUP_REMIND_DAYS+' days</span>':' <span class="tag-green" style="margin-left:6px">up to date</span>')+'</div>'+
+    '<div><strong>Automatic daily snapshot:</strong> '+(snapDay===localISODate(new Date())?'taken today':'taken at the first login or save of the day')+' — see the list below.</div>'+
+    '<div class="hint" style="margin-top:6px">Export a backup file at least every '+BACKUP_REMIND_DAYS+' days and keep it somewhere private outside this app (not in a shared folder or email). Backups never contain KYC.</div>';
+}
+async function maybeDailySnapshot(){
+  try{
+    if(!fundId||!currentUser||portalStatement||!navigator.onLine||!fbDb) return;
+    const day=localISODate(new Date());
+    if(localStorage.getItem('lmr_snapshot_day')===day) return;
+    await ensureSignedIn();
+    const ref=fundDataDoc(), bref=fundBackupDoc(day), iref=fundBackupIndexCol().doc(day);
+    let made=false;
+    await fbDb.runTransaction(async tx=>{
+      made=false;
+      const b=await tx.get(bref); if(b.exists) return;
+      const s=await tx.get(ref); if(!s.exists) return;
+      const data=s.data();
+      const meta={day,snapshotAt:firebase.firestore.FieldValue.serverTimestamp(),snapshotAtMs:Date.now(),
+        snapshotBy:currentUser.uid,snapshotByName:currentUser.username||'',env:LMR_ENV,sizeBytes:jsonBytes(data),fundUpdatedAt:data.updatedAt||null};
+      tx.set(bref,{...data,_snapshot:meta});
+      tx.set(iref,meta);
+      made=true;
+    });
+    localStorage.setItem('lmr_snapshot_day',day);
+    if(made) console.info('Daily snapshot '+day+' saved.');
+    if(currentUser.role==='Admin') await pruneSnapshots();
+    renderBackupStatus();
+    const panel=document.getElementById('settings-data-storage'); if(panel&&panel.style.display!=='none') renderSnapshotList();
+  }catch(e){ console.warn('Daily snapshot failed:',e.message); }
+}
+function snapshotsToKeep(days){ // days sorted newest first
+  const keep=new Set(days.slice(0,SNAPSHOT_KEEP_DAILY)), firstOfMonth={};
+  days.slice().reverse().forEach(d=>{ const m=d.slice(0,7); if(!firstOfMonth[m]) firstOfMonth[m]=d; });
+  Object.keys(firstOfMonth).sort().reverse().slice(0,SNAPSHOT_KEEP_MONTHLY).forEach(m=>keep.add(firstOfMonth[m]));
+  return keep;
+}
+async function pruneSnapshots(){
+  try{
+    const col=fundBackupIndexCol(); if(!col) return;
+    const snap=await col.get();
+    const days=snap.docs.map(d=>d.id).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)).sort().reverse();
+    const keep=snapshotsToKeep(days), drop=days.filter(d=>!keep.has(d));
+    let n=0;
+    for(const d of drop){ // one small batch per day: keeps each request within the rule look-up limit
+      try{ const b=fbDb.batch(); b.delete(fundBackupDoc(d)); b.delete(col.doc(d)); await b.commit(); n++; }catch(e){ console.warn('Could not prune snapshot '+d+':',e.message); }
+    }
+    if(n) console.info('Pruned '+n+' old snapshot(s).');
+  }catch(e){ console.warn('Snapshot pruning failed:',e.message); }
+}
+async function renderSnapshotList(){
+  const el=document.getElementById('snapshot-list'); if(!el) return;
+  const col=fundBackupIndexCol();
+  if(!col||!navigator.onLine){ el.innerHTML='<div class="empty">Snapshots are listed when this device is online and connected to the fund.</div>'; return; }
+  el.innerHTML='<div class="hint">Loading…</div>';
+  try{
+    await ensureSignedIn();
+    const snap=await col.get();
+    const rows=snap.docs.map(d=>({day:d.id,...d.data()})).sort((a,b)=>a.day<b.day?1:-1);
+    if(!rows.length){ el.innerHTML='<div class="empty">No snapshots yet — the first is taken at the next login or save.</div>'; return; }
+    const keep=snapshotsToKeep(rows.map(r=>r.day)), daily=new Set(rows.map(r=>r.day).slice(0,SNAPSHOT_KEEP_DAILY));
+    el.innerHTML='<table><thead><tr><th>Date</th><th>Taken by</th><th class="num">Size</th><th>Kept as</th><th></th></tr></thead><tbody>'+
+      rows.map(r=>'<tr><td>'+esc(r.day)+'</td><td>'+esc(r.snapshotByName||'?')+'</td><td class="num">'+(r.sizeBytes?fmtKB(r.sizeBytes):'—')+'</td><td>'+(daily.has(r.day)?'daily':(keep.has(r.day)?'monthly':'to prune'))+'</td>'+
+        '<td style="text-align:right"><button style="font-size:11px;padding:2px 8px" onclick="downloadSnapshot(\''+esc(r.day)+'\')">&#8595; Download</button></td></tr>').join('')+
+      '</tbody></table>';
+  }catch(e){ el.innerHTML='<div class="empty" style="color:#a32d2d">Could not list snapshots: '+esc(e.message)+(e.code==='permission-denied'?' — check that the v3.42.0 rules (backups/backupIndex) are deployed to this Firebase project.':'')+'</div>'; }
+}
+async function downloadSnapshot(day){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+  try{
+    await ensureSignedIn();
+    const s=await fundBackupDoc(day).get();
+    if(!s.exists){ alert('That snapshot no longer exists.'); return; }
+    const d=s.data(); const meta=d._snapshot||{}; delete d._snapshot; delete d.founderUid; delete d.lastExport;
+    if(meta.snapshotAt&&meta.snapshotAt.toDate) meta.snapshotAt=meta.snapshotAt.toDate().toISOString();
+    const fname=downloadFundCopy({...d,snapshotOf:day,snapshotMeta:meta},'snapshot_'+day);
+    auditLog([{kind:'backup',type:'Snapshot',action:'downloaded',label:fname}]);
+  }catch(e){ alert('Could not download the snapshot: '+e.message); }
+}
+
+/* ── audit log screen (Admin) ── */
+let auditRows=[], auditCursor=null, auditDone=false, auditLoading=false, auditOpen={};
+async function loadAuditLog(reset){
+  const wrap=document.getElementById('audit-table-wrap'), st=document.getElementById('audit-status'), more=document.getElementById('audit-more-btn');
+  if(!wrap||auditLoading) return;
+  if(!currentUser||currentUser.role!=='Admin'){ wrap.innerHTML='<div class="empty">Admins only.</div>'; return; }
+  const col=fundAuditCollection();
+  if(!col){ wrap.innerHTML='<div class="empty">Not connected to a fund.</div>'; return; }
+  if(reset){ auditRows=[]; auditCursor=null; auditDone=false; auditOpen={}; }
+  auditLoading=true; if(st) st.textContent='Loading…';
+  try{
+    await ensureSignedIn();
+    let q=col.orderBy('at','desc').limit(100);
+    if(auditCursor) q=q.startAfter(auditCursor);
+    const snap=await q.get();
+    snap.docs.forEach(d=>{
+      const x=d.data(), list=Array.isArray(x.entries)?x.entries:[];
+      list.forEach((e,i)=>auditRows.push({...e,id:d.id+'_'+i,save:d.id,at:x.at,atMs:x.atMs,by:x.by,byName:x.byName,role:x.role,env:x.env,inSave:list.length}));
+    });
+    auditCursor=snap.docs.length?snap.docs[snap.docs.length-1]:auditCursor;
+    auditDone=snap.docs.length<100;
+    if(st) st.textContent=auditRows.length+' change'+(auditRows.length===1?'':'s')+' loaded'+(auditDone?' (all)':'');
+  }catch(e){
+    if(st) st.textContent='';
+    wrap.innerHTML='<div class="empty" style="color:#a32d2d">Could not load the audit log: '+esc(e.message)+(e.code==='permission-denied'?' — check that the v3.42.0 audit rule is deployed to this Firebase project.':'')+'</div>';
+    auditLoading=false; return;
+  }
+  auditLoading=false;
+  if(more) more.style.display=auditDone?'none':'';
+  renderAuditTable();
+}
+function auditWhen(r){ const ms=r.at&&r.at.toMillis?r.at.toMillis():r.atMs; return ms?new Date(ms):null; }
+function auditParse(s){ if(s==null) return null; try{ return JSON.parse(s); }catch(e){ return s; } }
+function auditFmtVal(v){ if(v===null||v===undefined||v==='') return '—'; return typeof v==='object'?JSON.stringify(v):String(v); }
+function auditDetailsHTML(r){
+  const b=auditParse(r.before), a=auditParse(r.after);
+  if(b==null&&a==null) return '<div class="audit-det">No field details.</div>';
+  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(!obj(b)&&!obj(a)) return '<div class="audit-det"><span class="b">'+esc(auditFmtVal(b))+'</span> &rarr; <span class="a">'+esc(auditFmtVal(a))+'</span></div>';
+  const keys=[...new Set([...Object.keys(obj(b)?b:{}),...Object.keys(obj(a)?a:{})])];
+  return '<div class="audit-det">'+keys.map(k=>{
+    const bv=obj(b)?b[k]:undefined, av=obj(a)?a[k]:undefined;
+    if(b==null) return '<div><strong>'+esc(k)+':</strong> <span class="a">'+esc(auditFmtVal(av))+'</span></div>';
+    if(a==null) return '<div><strong>'+esc(k)+':</strong> <span class="b">'+esc(auditFmtVal(bv))+'</span></div>';
+    return '<div><strong>'+esc(k)+':</strong> <span class="b">'+esc(auditFmtVal(bv))+'</span> &rarr; <span class="a">'+esc(auditFmtVal(av))+'</span></div>';
+  }).join('')+'</div>';
+}
+function auditFiltered(){
+  const q=((document.getElementById('audit-search')||{}).value||'').trim().toLowerCase();
+  const kind=(document.getElementById('audit-kind')||{}).value||'';
+  return auditRows.filter(r=>(!kind||r.kind===kind)&&(!q||[r.type,r.action,r.label,r.byName,r.role,r.coll].join(' ').toLowerCase().includes(q)));
+}
+const AUDIT_ACTION_TAG={added:'tag-green',deleted:'tag-amber',removed:'tag-amber',changed:'tag-blue'};
+function renderAuditTable(){
+  const wrap=document.getElementById('audit-table-wrap'); if(!wrap) return;
+  const rows=auditFiltered();
+  if(!rows.length){ wrap.innerHTML='<div class="empty">'+(auditRows.length?'No entries match.':'No audit entries yet — they appear after the next change is saved.')+'</div>'; return; }
+  wrap.innerHTML='<table class="audit-tbl"><thead><tr><th style="width:170px">When</th><th style="width:130px">Who</th><th style="width:250px">What</th><th>Record / details</th></tr></thead><tbody>'+
+    rows.map(r=>{
+      const w=auditWhen(r), hasDet=r.before!=null||r.after!=null;
+      return '<tr><td class="audit-when">'+(w?esc(w.toLocaleString()):'pending')+'</td>'+
+        '<td>'+esc(r.byName||'?')+'<div style="font-size:10px;color:#888780">'+esc(r.role||'')+(r.env&&r.env!=='prod'?' · '+esc(r.env):'')+'</div></td>'+
+        '<td>'+esc(r.type||'')+' <span class="'+(AUDIT_ACTION_TAG[r.action]||'tag-purple')+'" style="font-size:10px">'+esc(r.action||'')+'</span></td>'+
+        '<td>'+esc(r.label||'')+(hasDet?' <a href="#" style="font-size:11px;color:#378add" onclick="toggleAuditRow(\''+esc(r.id)+'\');return false">'+(auditOpen[r.id]?'hide':'details')+'</a>':'')+
+        (hasDet&&auditOpen[r.id]?auditDetailsHTML(r):'')+'</td></tr>';
+    }).join('')+'</tbody></table>';
+}
+function toggleAuditRow(id){ auditOpen[id]=!auditOpen[id]; renderAuditTable(); }
+function downloadAuditCSV(){
+  const rows=auditFiltered(); if(!rows.length){ alert('Nothing to download.'); return; }
+  const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const lines=[['When','Who','Role','Kind','Type','Action','Record','Before','After','Environment'].map(q).join(',')].concat(
+    rows.map(r=>{ const w=auditWhen(r); return [w?w.toISOString():'',r.byName,r.role,r.kind,r.type,r.action,r.label,r.before,r.after,r.env].map(q).join(','); }));
+  const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=(LMR_ENV==='prod'?'':'STAGING_')+'audit_log_'+localISODate(new Date())+'.csv'; a.click();
 }
 
 async function pullFromCloud(){
@@ -2503,6 +2975,8 @@ async function pullFromCloud(){
     writeCloudDataToLocalStorage(d);
     await pullAllUserProfiles();
     localStorage.setItem('lmr_local_version', String(d.updatedAt||Date.now()));
+    storeSyncBase(d); // v3.42.0
+    lastFundDocBytes=jsonBytes(d);
     if(appBooted){
       suppressAutoPush=true;
       loadUsers();
@@ -2530,6 +3004,8 @@ async function pullFromCloud(){
     if(currentUser){ await maybeMigrateLegacyKyc(); if(appBooted) loadKYCFromCloud(); }
     renderSyncStatus('&#10003; Pulled from cloud — '+new Date().toLocaleTimeString());
     recordSyncTime();
+    if(appBooted){ checkFundDocSize(); renderBackupStatus(); }
+    maybeDailySnapshot(); // v3.42.0
   }catch(e){
     renderSyncStatus('&#10007; Pull failed — '+esc(e.message), true);
     console.warn('LMR cloud pull failed:', e.message);
@@ -2575,7 +3051,7 @@ function renderLastSyncDisplay(){
   if(!el) return;
   if(!fundId){ el.textContent=''; return; }
   const ts=localStorage.getItem('lmr_last_synced');
-  el.textContent = ts ? '&#128337; Last synced: '+new Date(parseInt(ts)).toLocaleString() : '&#128337; Not synced yet on this device.';
+  el.textContent = ts ? '\u{1F551} Last synced: '+new Date(parseInt(ts)).toLocaleString() : '\u{1F551} Not synced yet on this device.';
 }
 function renderSyncStatus(msg,isError){
   const el=document.getElementById('lmr-sync-status');
@@ -2586,6 +3062,7 @@ function renderSyncStatus(msg,isError){
 function renderSyncPanel(){
   renderLastSyncDisplay();
   renderFundIdDisplay();
+  renderFundDocSize(); renderBackupStatus(); renderSnapshotList(); // v3.42.0
   const card=document.getElementById('lmr-sync-actions-card');
   if(!card) return;
   if(fundId){
@@ -2927,7 +3404,9 @@ async function createFirstAdmin(){
       fundId='fund_'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
       localStorage.setItem('lmr_fund_id',fundId);
       await ensureSignedIn();
-      await fundDataDoc().set({...gatherSyncPayload(),founderUid:uid},{merge:true});
+      const firstPayload={...gatherSyncPayload(),founderUid:uid};
+      await fundDataDoc().set(firstPayload,{merge:true});
+      localStorage.setItem('lmr_local_version',String(firstPayload.updatedAt)); storeSyncBase(firstPayload); // v3.42.0
     }
     await pushUserProfile(profile);
     currentUser={uid,username:profile.username,role:'Admin',linkedMemberName:null};
@@ -2960,7 +3439,7 @@ async function attemptLogin(){
   if(!fbAuth){errEl.textContent='Cloud authentication failed to initialize — reload and try again.';return;}
   if(!navigator.onLine){errEl.textContent='You appear to be offline. If you\'ve logged in on this device before, reconnect and reload the page instead — a fresh login needs a connection.';return;}
   errEl.style.color='#5f5e5a';errEl.textContent='Signing in…';
-  lastLoginPassword=password;
+  lastLoginPwHash=await pwFingerprint(password); // v3.42.0 — only a fingerprint, for the "choose a different password" check
   const authEmail=resolveAuthEmail(mode,identifier);
   let profile=null;
   try{
@@ -2978,6 +3457,7 @@ async function attemptLogin(){
         errEl.style.color='#a32d2d';errEl.textContent=authErrorMessage(fbErr,mode);return;
       }
     }
+    document.getElementById('login-password').value=''; // v3.42.0 — don't leave the password in the page
     if(!profile){
       const uid=cred.user.uid;
       errEl.textContent='Finding your fund…';
@@ -3038,7 +3518,14 @@ async function attemptLogin(){
    reset email — only reaches accounts whose login address is a real email).
    NOTE: the forced-change flag is enforced client-side; hard enforcement needs Cloud Functions.
 ══════════════════════════════════════════ */
-let changePwMode='voluntary', lastLoginPassword='';
+let changePwMode='voluntary', lastLoginPwHash='';
+/* v3.42.0 — P1-14: the forced first-login change needs to know the new password differs from the one just
+   used, so a SHA-256 fingerprint is kept until that change (or until the app opens without one); the
+   password itself is never held after sign-in. */
+async function pwFingerprint(pw){
+  try{ const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('lmr-pw:'+pw)); return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join(''); }
+  catch(e){ return ''; }
+}
 function showChangePassword(mode){
   changePwMode=mode;
   ['changepw-current','changepw-new','changepw-new2'].forEach(id=>{document.getElementById(id).value='';});
@@ -3064,7 +3551,7 @@ async function submitPasswordChange(){
   if(curVisible&&!cur){errEl.textContent='Enter your current password.';return;}
   if(!n1||n1.length<MIN_PASSWORD_LENGTH){errEl.textContent='New password must be at least '+MIN_PASSWORD_LENGTH+' characters.';return;}
   if(n1!==n2){errEl.textContent='New passwords do not match.';return;}
-  if((curVisible&&n1===cur)||(n1===lastLoginPassword&&lastLoginPassword)){errEl.textContent='Choose a password different from your current one.';return;}
+  if((curVisible&&n1===cur)||(lastLoginPwHash&&(await pwFingerprint(n1))===lastLoginPwHash)){errEl.textContent='Choose a password different from your current one.';return;}
   if(!navigator.onLine){errEl.textContent='Changing your password needs an internet connection.';return;}
   errEl.style.color='#5f5e5a';errEl.textContent='Saving…';
   try{
@@ -3076,7 +3563,7 @@ async function submitPasswordChange(){
     loadUsers();
     const p=users.find(u=>u.uid===user.uid);
     if(p&&p.mustChangePassword){p.mustChangePassword=false;saveUsersLocalOnly();await pushUserProfile(p);}
-    lastLoginPassword='';
+    lastLoginPwHash='';
     document.getElementById('auth-changepw').style.display='none';
     if(changePwMode==='forced') bootApp();
     else{setStatus('Password changed.');alert('Your password has been changed.');}
@@ -3129,7 +3616,7 @@ async function logout(opts){
     suppressAutoPush=true;
     try{ Object.keys(localStorage).forEach(k=>{ if(!LOGOUT_KEEP_KEYS.includes(k)) localStorage.removeItem(k); }); }catch(e){}
     try{ sessionStorage.clear(); }catch(e){}
-    kycData={};portalStatement=null;currentUser=null;
+    kycData={};portalStatement=null;currentUser=null;lastLoginPwHash='';
     if(fbAuth&&fbAuth.currentUser){ try{ await fbAuth.signOut(); }catch(e){} }
     if(fbDb){
       const withTimeout=(p)=>Promise.race([p,new Promise(r=>setTimeout(r,3000))]);
@@ -3161,6 +3648,7 @@ function bootApp(){
     if(!u||u.active===false){currentUser=null;sessionStorage.removeItem('lmr_session');}
     else if(u.mustChangePassword){showChangePassword('forced');return;}
   }
+  lastLoginPwHash=''; // v3.42.0 — no forced change pending, so the fingerprint isn't needed
 
   if(!currentUser){
     // v3.33.0: login is always the entry point. "Create a new fund" is only offered on a device
@@ -3215,11 +3703,15 @@ function bootApp(){
     loadKYCFromCloud();
     publishMemberStatements();
     ngxAutoRefreshOnLogin(); // v3.39.0
+    maybeDailySnapshot(); // v3.42.0
   })();
+  renderBackupStatus(); checkFundDocSize(); // v3.42.0
 }
 
 /* Hide Settings & KYC for Manager role; Admin sees everything */
 function applyRolePermissions(){
+  const auditBtn=document.getElementById('nav-audit-log'); // v3.42.0 — Admin only (the rules let only Admins read the log)
+  if(auditBtn) auditBtn.style.display=(currentUser&&currentUser.role==='Admin')?'':'none';
   const settingsBtn=document.getElementById('nav-settings');
   const kycBtn=document.getElementById('nav-kyc');
   const usersBtn=document.getElementById('nav-users');
@@ -3491,6 +3983,7 @@ async function addUser(){
     users.push(profile);
     saveUsers();
     await pushUserProfile(profile);
+    auditLog([{kind:'user',type:'User',action:'added',recId:uid,label:username+' ('+email+')',after:{role,linkedMember:linkedMemberName||null}}]); // v3.42.0
     clearUserForm();
     renderUsersTable();
     setStatus('User "'+username+'" created — they must set a new password at first login.');
@@ -3527,10 +4020,13 @@ async function saveUserEdit(){
     if(!otherAdmins.length){alert('Cannot change role — this is the last active Admin account.');return;}
   }
   // Username/email/password are intentionally not editable here — see the note in the form.
+  const auditBefore={role:users[idx].role,linkedMember:users[idx].linkedMemberName||null}; // v3.42.0
   users[idx].role=role;
   users[idx].linkedMemberName=linkedMemberName;
   saveUsers();
   await pushUserProfile(users[idx]);
+  if(auditBefore.role!==role||auditBefore.linkedMember!==(linkedMemberName||null))
+    auditLog([{kind:'user',type:'User',action:'changed',recId:uid,label:users[idx].username,before:auditBefore,after:{role,linkedMember:linkedMemberName||null}}]);
   clearUserForm();setUserFormMode(false);
   renderUsersTable();
   setStatus('User "'+users[idx].username+'" updated.');
@@ -3545,6 +4041,7 @@ async function toggleUserActive(uid){
   u.active=u.active===false?true:false;
   saveUsers();
   await pushUserProfile(u);
+  auditLog([{kind:'user',type:'User',action:u.active?'activated':'deactivated',recId:uid,label:u.username}]); // v3.42.0
   renderUsersTable();
 }
 async function removeUser(uid){
@@ -3558,6 +4055,7 @@ async function removeUser(uid){
   users=users.filter(x=>x.uid!==uid);
   saveUsers();
   await deleteUserProfileCloud(uid);
+  auditLog([{kind:'user',type:'User',action:'removed',recId:uid,label:u.username,before:{role:u.role,linkedMember:u.linkedMemberName||null}}]); // v3.42.0
   deleteMemberStatement(uid); // v3.36.0 — their portal statement goes too
   deleteMemberKycSelf(uid); // v3.40.0 — and their own-KYC copy
   renderUsersTable();
@@ -4372,7 +4870,8 @@ function rebuildJournalFromHistory(){
 }
 
 /* ── persist ── */
-function save(){
+function save(opts){
+  opts=opts||{};
   if(portalStatement) return; // v3.36.0 — the read-only Member portal never writes fund data
   const data={deposits,withdrawals,portfolioItems,purchases,brokerRegistry,assetTypeRegistry,
     navValuations,profitRounds,membersRegistry,transfers,sales,incomeRecords, // v3.36.0: KYC is cloud-only (funds/{fundId}/kyc/records), never cached in inv_club_v2
@@ -4380,7 +4879,7 @@ function save(){
     stockHoldings,stockTxns,stockDividends,projectionAssumptions,ngxWatchlist,_v27:true,
     settings:{fundName:document.getElementById('fund-name').value,currency:getCurrency(),
     nav:document.getElementById('init-nav').value,startDate:document.getElementById('fund-start').value}};
-  try{localStorage.setItem(LS_KEY,JSON.stringify(data));setStatus('Saved to device — '+new Date().toLocaleTimeString());scheduleAutoPush();}
+  try{localStorage.setItem(LS_KEY,JSON.stringify(data));if(!opts.quiet)setStatus('Saved to device — '+new Date().toLocaleTimeString());if(!opts.noPush)scheduleAutoPush();}
   catch(e){setStatus('Save failed: '+e.message);}
 }
 function load(){
@@ -4471,6 +4970,7 @@ function clearAllData(){
   document.getElementById('init-nav').value='1000';
   document.getElementById('fund-start').value=today;
   updateNavDisplay();renderAll();setStatus('All data cleared');
+  auditLog([{kind:'backup',type:'Data storage',action:'cleared',label:'Clear all data used on this device'}]); // v3.42.0
 }
 function exportJSON(){
   // v3.36.0 — backups no longer contain KYC (next-of-kin and bank details). KYC lives only in
@@ -4480,6 +4980,7 @@ function exportJSON(){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
   const fn=(document.getElementById('fund-name').value||'investment_club').replace(/[^a-z0-9]/gi,'_').toLowerCase();
   a.download=(LMR_ENV==='prod'?'':'STAGING_')+fn+'_backup_'+today+'.json';a.click();setStatus('Exported — '+a.download);
+  recordBackupExport('Backup file '+a.download); // v3.42.0 — P1-8
 }
 function toggleImport(){
   const el=document.getElementById('import-area');
@@ -4567,6 +5068,7 @@ function importJSON(){
       refreshJournalLineAccountOptions();
       syncAllMemberDropdowns();updateKYCMemberDropdown();
 
+      auditLog([{kind:'backup',type:'Backup',action:'imported',label:'Restored from '+file.name+(d.exportedAt?' (exported '+d.exportedAt+')':'')+(d.snapshotOf?' — snapshot of '+d.snapshotOf:'')}]); // v3.42.0
       document.getElementById('import-msg').textContent='Import successful — '+deposits.length+' deposit'+(deposits.length!==1?'s':'')+', '+navValuations.length+' valuation'+(navValuations.length!==1?'s':'')+' loaded.';
       document.getElementById('import-msg').style.color='#27500a';
     }catch(err){document.getElementById('import-msg').textContent='Error: '+err.message;document.getElementById('import-msg').style.color='#a32d2d';}
@@ -8029,6 +8531,26 @@ const KYC_FIELDS = ['kyc-nok-name','kyc-nok-dob','kyc-nok-gender','kyc-nok-relat
   'kyc-bank2-name','kyc-bank2-number','kyc-bank2-bank'];
 
 function setVal(id,val){ const el=document.getElementById(id); if(el) el.value=val||''; }
+/* v3.42.0 — P1-14: bank account numbers in the KYC form are masked by default. Browsers without CSS text
+   masking fall back to a password-type field (autocomplete off). */
+const KYC_SECRET_IDS=['kyc-bank1-number','kyc-bank2-number'];
+const KYC_CSS_MASK=(typeof CSS!=='undefined'&&CSS.supports&&(CSS.supports('-webkit-text-security','disc')||CSS.supports('text-security','disc')));
+function setKycMasked(el,masked){
+  if(!el) return;
+  if(KYC_CSS_MASK){ el.classList.toggle('kyc-secret',masked); el.type='text'; }
+  else{ el.classList.remove('kyc-secret'); el.type=masked?'password':'text'; el.setAttribute('autocomplete',masked?'new-password':'off'); }
+}
+function maskKycNumbers(){
+  KYC_SECRET_IDS.forEach(id=>{
+    setKycMasked(document.getElementById(id),true);
+    const btn=document.querySelector('button[onclick="toggleKycReveal(\''+id+'\',this)"]'); if(btn) btn.textContent='Show';
+  });
+}
+function toggleKycReveal(id,btn){
+  const el=document.getElementById(id); if(!el) return;
+  const masked=KYC_CSS_MASK?el.classList.contains('kyc-secret'):el.type==='password';
+  setKycMasked(el,!masked); btn.textContent=masked?'Hide':'Show';
+}
 function getVal(id){ const el=document.getElementById(id); return el?el.value.trim():''; }
 function maskAccount(num){ if(!num) return '—'; const s=String(num); return s.length>4?s.slice(0,-4).replace(/\d/g,'*')+s.slice(-4):s; }
 
@@ -8085,6 +8607,7 @@ function loadKYCForm(name){
   setVal('kyc-nok-address',nok.address); setVal('kyc-nok-city',nok.city); setVal('kyc-nok-state',nok.state);
   setVal('kyc-bank1-name',b1.name); setVal('kyc-bank1-number',b1.number); setVal('kyc-bank1-bank',b1.bank);
   setVal('kyc-bank2-name',b2.name); setVal('kyc-bank2-number',b2.number); setVal('kyc-bank2-bank',b2.bank);
+  maskKycNumbers(); // v3.42.0 — account numbers hidden until Show is pressed
 
   document.getElementById('kyc-form-body').style.display='block';
   const btns=document.getElementById('kyc-action-btns');
@@ -8146,6 +8669,7 @@ function saveKYC(){
 function clearKYCForm(){
   if(!confirm('Clear all form fields? Saved data is not affected until you save again.')) return;
   KYC_FIELDS.forEach(id=>setVal(id,''));
+  maskKycNumbers();
 }
 
 function renderKYCMembersOverview(){
@@ -8229,7 +8753,7 @@ function showKYCTab(idx,total){
 /* ── nav/tab wiring ── */
 
 const TAB_LABELS={overview:'Overview',deposits:'Deposits',profit:'Valuation',members:'Members — Report',membership:'Members — Members Register',projection:'Members — Projection',settings:'Settings',kyc:'Members — KYC'};
-const SETTINGS_SUB_LABELS={'fund-identity':'Fund Identity','brokers':'Brokers','asset-types':'Asset Types','data-storage':'Data Storage','projection-settings':'Projection Assumptions','ngx-market':'NGX Market','roles':'Roles','users':'Users & Access'};
+const SETTINGS_SUB_LABELS={'fund-identity':'Fund Identity','brokers':'Brokers','asset-types':'Asset Types','data-storage':'Data Storage','projection-settings':'Projection Assumptions','ngx-market':'NGX Market','audit-log':'Audit Log','roles':'Roles','users':'Users & Access'};
 
 /* ══════════════════════════════════════════
    JOURNAL — manual entry + full journal view
@@ -9589,6 +10113,7 @@ function toggleUsersRolesSubmenu(btn){
 function switchSettingsTab(subId,btn){
   if(!(hasAnyAccess('settings')||hasPermission('users'))){alert('Access denied — Settings is restricted for your role.');return;}
   if((subId==='users'||subId==='roles')&&!hasPermission('users')){alert('Access denied — Users & Access management is restricted for your role.');return;}
+  if(subId==='audit-log'&&!(currentUser&&currentUser.role==='Admin')){alert('Access denied — the audit log is for Admins only.');return;}
   const settingsPermKey=TAB_PERMISSION_MAP[subId];
   if(settingsPermKey&&!hasPermission(settingsPermKey)){alert('Access denied — this Settings section is restricted for your role.');return;}
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
@@ -9624,7 +10149,9 @@ function switchSettingsTab(subId,btn){
   if(subId==='data-storage') renderSyncPanel();
   if(subId==='projection-settings') renderProjectionSettings();
   if(subId==='ngx-market') renderNgxMarket();
+  if(subId==='audit-log') loadAuditLog(true); // v3.42.0
 }
+function openDataStorage(){ const b=document.getElementById('nav-data-storage'); if(b) switchSettingsTab('data-storage',b); }
 
 /* ══════════════════════════════════════════
    NGX MARKET — LIVE PRICES (v3.39.0)

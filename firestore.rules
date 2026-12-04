@@ -3,6 +3,10 @@ rules_version = '2';
 // ═══════════════════════════════════════════════════════════════════════
 // LMR — Firestore Security Rules
 //
+// v3.42.0 — adds funds/{fundId}/audit (append-only, Admin-read), backups/{day} and
+//   backupIndex/{day} (daily snapshots, immutable, Admin-delete). Deploy to BOTH projects with an
+//   explicit --project staging / --project prod.
+//
 // v3.36.0 (P0 security) — role-checked access:
 //   • funds/{fundId}            read/write only for STAFF (active, non-portal members).
 //                               Member-portal users can no longer read it at all.
@@ -211,6 +215,44 @@ service cloud.firestore {
       match /config/{docId} {
         allow read: if isFundStaff(fundId);
         allow write: if isFundAdmin(fundId);
+      }
+
+      // ── v3.42.0 funds/{fundId}/audit/{entryId} — append-only audit trail (P1-10) ──
+      // Staff add entries as themselves, timestamped by the server (no back-dating);
+      // nobody can change or delete an entry; only Admins can read the log.
+      match /audit/{entryId} {
+        allow read: if isFundAdmin(fundId);
+        // One doc per save: {v, kinds, entries:[...], by, byName, role, env, atMs, at}.
+        allow create: if isFundStaff(fundId) &&
+                         request.resource.data.by == request.auth.uid &&
+                         request.resource.data.at == request.time &&
+                         request.resource.data.entries is list &&
+                         request.resource.data.entries.size() <= 200 &&
+                         request.resource.data.keys().hasOnly(['v', 'kinds', 'entries', 'by', 'byName', 'role', 'env', 'atMs', 'at']);
+        allow update, delete: if false;
+      }
+
+      // ── v3.42.0 funds/{fundId}/backups/{day} + backupIndex/{day} — daily snapshots (P1-8) ──
+      // One immutable copy of the fund document per day (KYC is never on it), written by any
+      // staff session as itself; listed through the small backupIndex docs. Admins prune.
+      match /backups/{day} {
+        allow read: if isFundStaff(fundId);
+        allow create: if isFundStaff(fundId) &&
+                         day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+                         !('kycData' in request.resource.data) &&
+                         request.resource.data._snapshot.snapshotBy == request.auth.uid &&
+                         request.resource.data._snapshot.snapshotAt == request.time;
+        allow update: if false;
+        allow delete: if isFundAdmin(fundId);
+      }
+      match /backupIndex/{day} {
+        allow read: if isFundStaff(fundId);
+        allow create: if isFundStaff(fundId) &&
+                         day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+                         request.resource.data.snapshotBy == request.auth.uid &&
+                         request.resource.data.snapshotAt == request.time;
+        allow update: if false;
+        allow delete: if isFundAdmin(fundId);
       }
     }
 
