@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Like Minds Reimagined — v3.42.0</title>
+<title>Like Minds Reimagined — v3.42.1</title>
 <!-- v3.42.0 (P1-13) — libraries are served from this site (public/vendor, copied unmodified from npm) and
      checked against these SRI hashes; the Content-Security-Policy is set in firebase.json. -->
 <script src="vendor/jspdf-2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk"></script>
@@ -334,6 +334,7 @@ tr:last-child td{border-bottom:none}
   <div class="hero-actions">
     <span class="hbtn" style="cursor:default" id="app-user-label">Logged in</span>
     <button class="hbtn" id="backup-reminder-btn" style="display:none;background:#faeeda;color:#633806;border-color:#ef9f27" onclick="openDataStorage()" title="Open Settings → Data Storage">&#9888; Backup export overdue</button>
+    <button class="hbtn" id="othertab-btn" style="display:none;background:#faeeda;color:#633806;border-color:#ef9f27" onclick="loadLatestFromOtherTab()" title="Another tab of this browser saved newer fund data. Click to load it here (unsynced changes in this tab are checked first).">&#8635; Updated in another tab — load latest</button>
     <button class="hbtn" onclick="showChangePassword('voluntary')">Change password</button>
     <button class="hbtn danger" onclick="logout()">Log out</button>
   </div>
@@ -2534,7 +2535,7 @@ async function pushToCloudOnce(opts){
   try{
     await ensureSignedIn();
     const payload=gatherSyncPayload();
-    const base=localStorage.getItem('lmr_local_version');
+    const base=tabSyncVersion(); // v3.42.1 — this tab's own marker, not the browser-wide one
     const ref=fundDataDoc(), auditCol=fundAuditCollection();
     let stamped=false, conflict=null;
     await fbDb.runTransaction(async tx=>{
@@ -2552,9 +2553,9 @@ async function pushToCloudOnce(opts){
       if(entries.length) tx.set(auditCol.doc(),auditDoc(capAuditEntries(entries))); // one audit doc per save
     });
     if(conflict){ localStorage.setItem('lmr_pending_sync','true'); return {conflict}; }
-    localStorage.setItem('lmr_local_version', String(payload.updatedAt));
-    storeSyncBase(payload);
-    if(stamped) save({noPush:true,quiet:true}); // keep this device's copy identical to the cloud's (record stamps)
+    setTabSync(payload.updatedAt,payload); // v3.42.1
+    if(!pushQueued) tabUnsynced=false;
+    save({noPush:true,quiet:true}); // v3.42.1 — always: the shared device cache now holds THIS tab's data (incl. record stamps), paired with its marker
     await pushAllUserProfiles();
     localStorage.removeItem('lmr_pending_sync');
     lastFundDocBytes=jsonBytes(payload); checkFundDocSize();
@@ -2604,11 +2605,74 @@ function fundBackupDoc(day){ return fundSubDoc('backups',day); }
 function fundBackupIndexCol(){ if(!fbDb||!fundId) return null; return fbDb.collection('funds').doc(fundId).collection('backupIndex'); }
 function jsonBytes(o){ try{ return new TextEncoder().encode(JSON.stringify(o)).length; }catch(e){ return 0; } }
 function fmtKB(b){ return (b/1024).toLocaleString(undefined,{maximumFractionDigits:0})+' KB'; }
-function storeSyncBase(d){
-  try{ const c={}; Object.keys(d||{}).forEach(k=>{ if(k in AUDIT_ARRAYS||k in AUDIT_OBJECTS) c[k]=d[k]; }); localStorage.setItem(SYNC_BASE_KEY,JSON.stringify(c)); }
-  catch(e){ try{ localStorage.removeItem(SYNC_BASE_KEY); }catch(_){} }
+/* v3.42.1 — PER-TAB SYNC MARKER. Tabs of one browser share localStorage, so with one browser-wide marker a
+   stale tab could save over another tab's changes without a conflict warning. Each tab now keeps its own
+   marker (the cloud updatedAt its in-memory data is based on) and its own sync base, in memory and in
+   sessionStorage (per tab, survives a reload of that tab). localStorage keeps a copy paired with the cached
+   fund data (LS_KEY), written by whichever tab last wrote that cache; it is used only by a tab that starts
+   from the cache with no marker of its own (a new tab). */
+const TAB_VER_KEY='lmr_tab_sync_ver', TAB_BASE_KEY='lmr_tab_sync_base', SYNC_BASE_VER_KEY='lmr_sync_base_ver';
+let tabSyncVer=null, tabSyncBase=null, tabUnsynced=false, otherTabNewer=false;
+function syncBaseOf(d){ const c={}; Object.keys(d||{}).forEach(k=>{ if(k in AUDIT_ARRAYS||k in AUDIT_OBJECTS) c[k]=d[k]; }); return JSON.parse(JSON.stringify(c)); } // a snapshot, never the live arrays
+function tabSyncVersion(){
+  if(tabSyncVer!=null) return tabSyncVer;
+  let v=null; try{ v=sessionStorage.getItem(TAB_VER_KEY); }catch(e){}
+  if(v==null) v=localStorage.getItem('lmr_local_version'); // new tab: adopt the marker paired with the cache it loaded
+  if(v!=null){ tabSyncVer=v; try{ sessionStorage.setItem(TAB_VER_KEY,v); }catch(e){} }
+  return v;
 }
-function readSyncBase(){ try{ const r=localStorage.getItem(SYNC_BASE_KEY); return r?JSON.parse(r):null; }catch(e){ return null; } }
+function readSyncBase(){
+  if(tabSyncBase) return tabSyncBase;
+  try{ const r=sessionStorage.getItem(TAB_BASE_KEY); if(r){ tabSyncBase=JSON.parse(r); return tabSyncBase; } }catch(e){}
+  try{
+    const v=tabSyncVersion(), bv=localStorage.getItem(SYNC_BASE_VER_KEY);
+    if(v!=null&&(bv===v||(bv==null&&localStorage.getItem('lmr_local_version')===v))){ // bv==null: copy left by v3.42.0
+      const r=localStorage.getItem(SYNC_BASE_KEY);
+      if(r){ tabSyncBase=JSON.parse(r); try{ sessionStorage.setItem(TAB_BASE_KEY,r); }catch(e){} return tabSyncBase; }
+    }
+  }catch(e){}
+  return null;
+}
+function setTabSync(ver,d){
+  ver=String(ver); tabSyncVer=ver; tabSyncBase=syncBaseOf(d);
+  try{ sessionStorage.setItem(TAB_VER_KEY,ver); }catch(e){}
+  try{ sessionStorage.setItem(TAB_BASE_KEY,JSON.stringify(tabSyncBase)); }catch(e){ try{ sessionStorage.removeItem(TAB_BASE_KEY); }catch(_){} }
+  pairDeviceCacheWithTab(true);
+  otherTabNewer=false; renderOtherTabNotice();
+}
+function storeSyncBase(d){ setTabSync(d&&d.updatedAt!=null?d.updatedAt:(tabSyncVersion()||Date.now()),d); } // older call sites
+/* Called whenever this tab writes the shared cache (save) or syncs: the cache's marker/base become this tab's. */
+function pairDeviceCacheWithTab(force){
+  const v=tabSyncVersion(); if(v==null) return;
+  try{
+    if(localStorage.getItem('lmr_local_version')!==v) localStorage.setItem('lmr_local_version',v);
+    if(force||localStorage.getItem(SYNC_BASE_VER_KEY)!==v){
+      const b=readSyncBase();
+      if(b){ localStorage.setItem(SYNC_BASE_KEY,JSON.stringify(b)); localStorage.setItem(SYNC_BASE_VER_KEY,v); }
+      else { localStorage.removeItem(SYNC_BASE_KEY); localStorage.removeItem(SYNC_BASE_VER_KEY); }
+    }
+  }catch(e){ try{ localStorage.removeItem(SYNC_BASE_KEY); localStorage.removeItem(SYNC_BASE_VER_KEY); }catch(_){} }
+}
+function clearTabSync(){
+  tabSyncVer=null; tabSyncBase=null; tabUnsynced=false; otherTabNewer=false;
+  try{ sessionStorage.removeItem(TAB_VER_KEY); sessionStorage.removeItem(TAB_BASE_KEY); }catch(e){}
+  try{ localStorage.removeItem(SYNC_BASE_KEY); localStorage.removeItem(SYNC_BASE_VER_KEY); }catch(e){}
+}
+/* Another tab of this browser synced newer fund data → offer to load it here. */
+function renderOtherTabNotice(){
+  const b=document.getElementById('othertab-btn');
+  if(b) b.style.display=(otherTabNewer&&currentUser&&!portalStatement)?'':'none';
+}
+async function loadLatestFromOtherTab(){
+  otherTabNewer=false; renderOtherTabNotice();
+  if(tabUnsynced||pushInFlight){ clearTimeout(syncDebounceTimer); await pushToCloud(); return; } // the conflict prompt decides
+  await pullFromCloud();
+  setStatus('Loaded the latest version saved in another tab');
+}
+window.addEventListener('storage',e=>{
+  if(e.key!=='lmr_local_version'||!e.newValue||!fundId||!currentUser||portalStatement) return;
+  if(Number(e.newValue)>Number(tabSyncVersion()||0)){ otherTabNewer=true; renderOtherTabNotice(); }
+});
 
 /* ── diff ── */
 const auditMoney=v=>(v==null||v==='')?'':fmt(v);
@@ -2974,8 +3038,7 @@ async function pullFromCloud(){
     const d=docSnap.data();
     writeCloudDataToLocalStorage(d);
     await pullAllUserProfiles();
-    localStorage.setItem('lmr_local_version', String(d.updatedAt||Date.now()));
-    storeSyncBase(d); // v3.42.0
+    setTabSync(d.updatedAt||Date.now(),d); tabUnsynced=false; // v3.42.1 — per-tab marker (+ paired device copy)
     lastFundDocBytes=jsonBytes(d);
     if(appBooted){
       suppressAutoPush=true;
@@ -3016,7 +3079,7 @@ async function syncNow(){
   if(!fundId){ renderSyncStatus('No fund connected yet — see Fund ID below.', true); return; }
   try{
     await ensureSignedIn();
-    if(localStorage.getItem('lmr_pending_sync')==='true'){ await pushToCloud(); return; }
+    if(localStorage.getItem('lmr_pending_sync')==='true'||tabUnsynced){ await pushToCloud(); return; } // v3.42.1
     await pullFromCloud();
   }catch(e){ renderSyncStatus('&#10007; Sync failed — '+esc(e.message), true); }
 }
@@ -3095,6 +3158,7 @@ function adoptFundId(newId){
   if(fundId&&fundId!==newId){
     localStorage.removeItem(LS_KEY);
     ['lmr_pending_sync','lmr_local_version','lmr_last_synced'].forEach(k=>localStorage.removeItem(k));
+    clearTabSync(); // v3.42.1
   }
   fundId=newId;
   localStorage.setItem('lmr_fund_id',newId);
@@ -3406,7 +3470,7 @@ async function createFirstAdmin(){
       await ensureSignedIn();
       const firstPayload={...gatherSyncPayload(),founderUid:uid};
       await fundDataDoc().set(firstPayload,{merge:true});
-      localStorage.setItem('lmr_local_version',String(firstPayload.updatedAt)); storeSyncBase(firstPayload); // v3.42.0
+      setTabSync(firstPayload.updatedAt,firstPayload); // v3.42.1
     }
     await pushUserProfile(profile);
     currentUser={uid,username:profile.username,role:'Admin',linkedMemberName:null};
@@ -3606,9 +3670,9 @@ async function logout(opts){
   if(loggingOut) return; loggingOut=true;
   try{
     clearTimeout(syncDebounceTimer);
-    if(!opts.skipFlush&&!portalStatement&&localStorage.getItem('lmr_pending_sync')==='true'){
+    if(!opts.skipFlush&&!portalStatement&&(localStorage.getItem('lmr_pending_sync')==='true'||tabUnsynced)){ // v3.42.1
       if(navigator.onLine){ try{ await pushToCloud(); }catch(e){} }
-      if(localStorage.getItem('lmr_pending_sync')==='true'&&
+      if((localStorage.getItem('lmr_pending_sync')==='true'||tabUnsynced)&&
          !confirm('Some changes made on this device have not reached the cloud yet. Logging out now will DELETE them from this device.\n\nPress Cancel to stay logged in and retry the sync, or OK to log out and discard them.')){
         loggingOut=false; return;
       }
@@ -4879,7 +4943,8 @@ function save(opts){
     stockHoldings,stockTxns,stockDividends,projectionAssumptions,ngxWatchlist,_v27:true,
     settings:{fundName:document.getElementById('fund-name').value,currency:getCurrency(),
     nav:document.getElementById('init-nav').value,startDate:document.getElementById('fund-start').value}};
-  try{localStorage.setItem(LS_KEY,JSON.stringify(data));if(!opts.quiet)setStatus('Saved to device — '+new Date().toLocaleTimeString());if(!opts.noPush)scheduleAutoPush();}
+  try{localStorage.setItem(LS_KEY,JSON.stringify(data));pairDeviceCacheWithTab(); // v3.42.1
+    if(!opts.quiet)setStatus('Saved to device — '+new Date().toLocaleTimeString());if(!opts.noPush){tabUnsynced=true;scheduleAutoPush();}}
   catch(e){setStatus('Save failed: '+e.message);}
 }
 function load(){
@@ -11725,6 +11790,7 @@ setTimeout(()=>{
   fundId=localStorage.getItem('lmr_fund_id')||null;
   if(!fundId){ bootApp(); return; }
   load();
+  tabSyncVersion(); readSyncBase(); // v3.42.1 — pin this tab's marker (a reload keeps its own; a new tab takes the cache's)
   loadUsers();
   if(!navigator.onLine){ bootApp(); return; }
   // One-time cutover: this device is authoritative (no other devices connected yet),
